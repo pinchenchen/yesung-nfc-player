@@ -1,7 +1,11 @@
 # YESUNG NFC Player
 
 極簡透明背景 Android App（Kotlin）＋ 單一 `links.json` 音樂資料庫。  
-專為 **SUPER JUNIOR 藝聲（YESUNG）10 週年 9 張迷你 CD NFC 標籤** 設計：手機感應 NFC 後，背景直接抓取 GitHub 上最新的 `links.json`（自動加上 `?t=` 時間戳記避開 GitHub CDN 快取），立即透過 `ACTION_VIEW` 跳轉至 YouTube 播放並自動關閉自身，全程無畫面、無確認視窗。
+專為 **SUPER JUNIOR 藝聲（YESUNG）10 週年 9 張迷你 CD NFC 標籤** 設計：
+
+- **感應即播（透明無畫面）**：手機直接感應已寫入的 NFC 標籤時，透過獨立透明 `NfcDispatchActivity` 背景抓取 GitHub 最新 `links.json`（加上 `?t=` 時間戳記避開 CDN 快取），立即以 `ACTION_VIEW` 跳轉 YouTube 播放並自動關閉自身，完全不彈出主畫面或確認視窗。
+- **內建 NFC 寫入／讀取工具**：從桌面開啟 App 後，可直接挑選 `01`～`09` 專輯（或自訂 Key）一鍵寫入 GitHub Raw 網址與 AAR，也可讀取檢查任何 NFC 標籤內容與剩餘容量，免額外安裝第三方 NFC Tools。
+- **App 內建更新**：自動或手動檢查本 Repo 的 GitHub Releases 最新版本，支援 App 內直接下載並呼叫系統安裝器原地覆蓋升級（使用固定發布簽章金鑰）。
 
 ## App 資訊
 
@@ -22,10 +26,16 @@
 | **08** | 《It's Complicated》 (2024) — It's Complicated | https://www.youtube.com/watch?v=VvRoUfd2F_o | `https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json#08` |
 | **09** | 《Where We Are》 (2026) — Pedazos | https://www.youtube.com/watch?v=yhcmT6gd4kQ | `https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json#09` |
 
-## NFC 標籤寫入方式（以 NFC Tools 為例）
+## 使用方式
 
-為每一張 NFC 標籤寫入以下 **2 筆紀錄（Records）**：
-1. **URL / URI**：填入上表對應編號的 GitHub Raw 網址（例如 `https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json#01`）。
-2. **Application（AAR / Android Application Record）**：填入 `com.pinchenchen.yesungnfc`。
+### 1. 使用內建 NFC 寫入工具
+1. 安裝並從桌面開啟 **YESUNG NFC**。
+2. 在「NFC 標籤寫入工具」下拉選單中選擇專輯編號（`01`～`09` 或自訂編號），預設已勾選 **同時寫入 AAR（`com.pinchenchen.yesungnfc`）**。
+3. 點擊 **開始寫入 NFC 標籤**，將空白或可覆寫的 NFC 標籤貼近 Pixel 背面感應區即可完成寫入。
+4. 也可點擊 **讀取 / 檢查標籤** 驗證標籤內已寫入的網址、AAR 與容量。
+
+### 2. App 內更新
+1. 開啟 **YESUNG NFC**，於下方「App 更新與資料庫」區塊點擊 **檢查更新**（開啟時亦會自動檢查）。
+2. 若 GitHub Releases 有新版本，點擊 **下載並安裝**；首次使用時依提示開啟「允許安裝未知應用程式」權限即可直接原地覆蓋更新。
 
 > 日後若想更換任一張 NFC 標籤對應的歌曲，只需直接編輯 GitHub 根目錄的 [`links.json`](./links.json)，無須重新寫入 NFC 標籤，也無須重新安裝 App。
