@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.NFC" />
+
+    <application
+        android:allowBackup="false"
+        android:label="YESUNG NFC"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.YesungNfc.Translucent">
+
+        <activity
+            android:name=".NfcDispatchActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:theme="@style/Theme.YesungNfc.Translucent">
+
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:host="raw.githubusercontent.com"
+                    android:path="/pinchenchen/yesung-nfc-player/main/links.json"
+                    android:scheme="https" />
+                <data
+                    android:host="raw.githubusercontent.com"
+                    android:path="/pinchenchen/yesung-nfc-player/refs/heads/main/links.json"
+                    android:scheme="https" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="raw.githubusercontent.com"
+                    android:path="/pinchenchen/yesung-nfc-player/main/links.json"
+                    android:scheme="https" />
+                <data
+                    android:host="raw.githubusercontent.com"
+                    android:path="/pinchenchen/yesung-nfc-player/refs/heads/main/links.json"
+                    android:scheme="https" />
+            </intent-filter>
+
+        </activity>
+
+    </application>
+
+</manifest>
