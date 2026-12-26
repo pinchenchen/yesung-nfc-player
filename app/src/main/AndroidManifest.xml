@@ -40,23 +40,7 @@
             android:taskAffinity=""
             android:theme="@style/Theme.YesungNfc.Translucent">
 
-            <!-- Zero-click MIME mode (bypasses Android 17 link notification) -->
-            <intent-filter>
-                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/vnd.yesungnfc" />
-            </intent-filter>
-
-            <!-- Universal GitHub Pages URL mode -->
-            <intent-filter>
-                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data
-                    android:host="pinchenchen.github.io"
-                    android:pathPrefix="/yesung-nfc-player"
-                    android:scheme="https" />
-            </intent-filter>
-
+            <!-- Universal GitHub Pages URL via ACTION_VIEW -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -68,6 +52,31 @@
             </intent-filter>
 
         </activity>
+
+        <activity-alias
+            android:name=".NfcTagDispatchAlias"
+            android:exported="true"
+            android:permission="android.permission.DISPATCH_NFC_MESSAGE"
+            android:targetActivity=".NfcDispatchActivity">
+
+            <!-- Zero-click MIME mode (bypasses Android 17 link notification) -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.yesungnfc" />
+            </intent-filter>
+
+            <!-- Direct NDEF_DISCOVERED for GitHub Pages URL (Android <= 15) -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:host="pinchenchen.github.io"
+                    android:pathPrefix="/yesung-nfc-player"
+                    android:scheme="https" />
+            </intent-filter>
+
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"
