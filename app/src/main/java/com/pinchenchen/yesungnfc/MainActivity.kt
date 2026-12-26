@@ -18,7 +18,6 @@ import android.view.WindowInsets
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -66,7 +65,6 @@ class MainActivity : Activity() {
     private lateinit var etCustomKey: EditText
     private lateinit var tvWritePreview: TextView
     private lateinit var tvTargetUrl: TextView
-    private lateinit var cbMimeMode: CheckBox
     private lateinit var btnWriteNfc: Button
     private lateinit var btnReadNfc: Button
     private lateinit var tvNfcResult: TextView
@@ -120,7 +118,6 @@ class MainActivity : Activity() {
         etCustomKey = findViewById(R.id.etCustomKey)
         tvWritePreview = findViewById(R.id.tvWritePreview)
         tvTargetUrl = findViewById(R.id.tvTargetUrl)
-        cbMimeMode = findViewById(R.id.cbMimeMode)
         btnWriteNfc = findViewById(R.id.btnWriteNfc)
         btnReadNfc = findViewById(R.id.btnReadNfc)
         tvNfcResult = findViewById(R.id.tvNfcResult)
@@ -170,7 +167,6 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: Editable?) = updateWritePreview()
         })
 
-        cbMimeMode.setOnCheckedChangeListener { _, _ -> updateWritePreview() }
         btnRefreshLinks.setOnClickListener { fetchLinksFromGitHub(showToast = true) }
 
         btnWriteNfc.setOnClickListener {
@@ -253,7 +249,7 @@ class MainActivity : Activity() {
         when (scanMode) {
             ScanMode.WRITE -> {
                 val key = currentSelectedKey() ?: return runOnUiThread { exitScanMode("未指定有效編號。") }
-                val res = NfcTagManager.writeTag(tag, key, mimeOnly = cbMimeMode.isChecked)
+                val res = NfcTagManager.writeTag(tag, key)
                 runOnUiThread {
                     vibrate(res.success)
                     exitScanMode("${if (res.success) "✅ " else "❌ "}${res.message}")
@@ -324,13 +320,8 @@ class MainActivity : Activity() {
             tvTargetUrl.text = ""
             return
         }
-        val mimeOnly = cbMimeMode.isChecked
-        val bytes = NfcTagManager.buildMessage(key, mimeOnly).toByteArray().size
-        tvWritePreview.text = if (mimeOnly) {
-            "MIME：${NfcTagManager.MIME_TYPE} → #$key（$bytes bytes）"
-        } else {
-            "${NfcTagManager.buildNfcUrl(key)}（$bytes bytes）"
-        }
+        val bytes = NfcTagManager.buildUriMessage(key).toByteArray().size
+        tvWritePreview.text = "${NfcTagManager.buildNfcUrl(key)}（$bytes bytes）"
         val target = trackOptions.getOrNull(spinnerAlbum.selectedItemPosition)?.targetUrl
         tvTargetUrl.text = if (!target.isNullOrBlank()) "目標：$target" else "目標：感應時動態讀取 GitHub links.json"
     }
@@ -338,35 +329,46 @@ class MainActivity : Activity() {
     private fun fetchLinksFromGitHub(showToast: Boolean) {
         btnRefreshLinks.isEnabled = false
         executor.execute {
-            try {
-                val conn = (URL("${NfcTagManager.RAW_LINKS_URL}?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
-                    useCaches = false
-                    setRequestProperty("Cache-Control", "no-cache")
-                }
-                val text = try {
-                    if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                } finally {
-                    conn.disconnect()
-                }
-                val json = JSONObject(text)
-                val map = linkedMapOf<String, String>()
-                json.keys().forEach { k -> map[k] = json.optString(k).trim() }
-                if (map.isNotEmpty()) {
-                    runOnUiThread {
-                        setupTrackSpinner(map)
-                        btnRefreshLinks.isEnabled = true
-                        if (showToast) Toast.makeText(this, "已同步 ${map.size} 首曲目", Toast.LENGTH_SHORT).show()
+            val ts = System.currentTimeMillis()
+            val sources = listOf(
+                "${NfcTagManager.RAW_LINKS_URL}?t=$ts",
+                "${NfcTagManager.PAGES_LINKS_URL}?t=$ts"
+            )
+            var lastError: String? = null
+            for (src in sources) {
+                try {
+                    val conn = (URL(src).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        useCaches = false
+                        setRequestProperty("Cache-Control", "no-cache")
                     }
-                    return@execute
+                    val text = try {
+                        if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    } finally {
+                        conn.disconnect()
+                    }
+                    val json = JSONObject(text)
+                    val map = linkedMapOf<String, String>()
+                    json.keys().forEach { k -> map[k] = json.optString(k).trim() }
+                    if (map.isNotEmpty()) {
+                        runOnUiThread {
+                            setupTrackSpinner(map)
+                            btnRefreshLinks.isEnabled = true
+                            if (showToast) Toast.makeText(this, "已同步 ${map.size} 首曲目", Toast.LENGTH_SHORT).show()
+                        }
+                        return@execute
+                    }
+                } catch (e: Exception) {
+                    lastError = e.message
                 }
-            } catch (e: Exception) {
-                if (showToast) runOnUiThread { Toast.makeText(this, "同步失敗：${e.message}", Toast.LENGTH_SHORT).show() }
             }
-            runOnUiThread { btnRefreshLinks.isEnabled = true }
+            runOnUiThread {
+                btnRefreshLinks.isEnabled = true
+                if (showToast) Toast.makeText(this, "同步失敗：${lastError ?: "請檢查網路"}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

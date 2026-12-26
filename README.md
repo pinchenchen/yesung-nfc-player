@@ -1,38 +1,68 @@
 # YESUNG NFC Player
 
-極簡透明背景 Android App（Kotlin）＋ 單一 `links.json` 音樂資料庫（支援 **YouTube** 與 **Spotify**）。
+極簡透明背景 Android App（Kotlin）＋ **Android Verified App Links** ＋ 單一 `links.json` 音樂資料庫（支援 **YouTube** 與 **Spotify**）。
 
-## 運作模式說明
+## 架構說明（Android 17 QPR2+ Verified App Links）
 
-| 寫入格式 | 有安裝 App 的手機 | 未安裝 App 的手機（Android / iPhone） |
-| :--- | :--- | :--- |
-| **通用網址（預設）**<br>`https://pinchenchen.github.io/yesung-nfc-player/#01` | Android ≤ 15 免點擊直接播；Android 16/17 因系統強制對 `https://` NFC 顯示一次「開啟連結」通知，點擊後直接播 | 感應後點系統通知，[`index.html`](./index.html) 無畫面秒跳轉，**直接開啟 YouTube 或 Spotify** |
-| **免點擊專用（MIME）**<br>`application/vnd.yesungnfc` | **Android 17（Pixel 11 Pro）亦完全免通知、免點擊直接透明播放** | 無法感應（Android / iOS 原生只讀第 1 筆網址紀錄） |
+所有 NFC 標籤僅寫入標準單一 NDEF HTTPS URI（**不使用自訂 MIME 或 AAR**）：
+`https://pinchenchen.github.io/yesung-nfc-player/#01` ～ `#09`
 
-> 說明：自 Android 16/17 起，Google 規定凡是第一筆紀錄為 `http://` / `https://` 的 NFC 標籤皆會觸發系統連結通知（詳見 Android 官方 NFC 文件）；因此若需要「未裝 App 也能感應」請用預設通用網址，若只需要「Pixel 11 Pro 完全免點擊」則勾選 App 內的「免點擊專用格式」。
+| 手機狀態 | 感應 NFC 標籤後的行為 |
+| :--- | :--- |
+| **已安裝 App（Android 17 QPR2+ / 已更新 Play 系統）** | 透過 Android Verified App Links（`autoVerify="true"`）**免點擊直接啟動**透明背景 `NfcDispatchActivity` → 抓取最新 `links.json` → 自動透過 `ACTION_VIEW` 開啟 YouTube 或 Spotify 並關閉自身 |
+| **未安裝 App（Android / iPhone）** | 點擊系統 NFC 通知後，[`index.html`](./index.html) 無畫面自動跳轉至 `links.json` 對應的 YouTube 或 Spotify 連結 |
 
 ---
 
-## 功能清單
+## Android Verified App Links 網域驗證設定
 
-1. **透明背景自動播放（[`NfcDispatchActivity.kt`](./app/src/main/java/com/pinchenchen/yesungnfc/NfcDispatchActivity.kt)）**：
-   - 使用 `Theme.Translucent.NoTitleBar` 與獨立 `taskAffinity=""`，動態抓取 `links.json?t=<timestamp>` 避開 CDN 快取。
-   - 支援 YouTube（`ACTION_VIEW`）與 Spotify（優先以 `spotify:<type>:<id>:play` 喚起 Spotify App 自動播放），啟動後立即 `finish()`。
-2. **無畫面秒跳轉（[`index.html`](./index.html)）**：
-   - 僅 26 行純跳轉腳本，供未安裝 App 的手機點擊 NFC 通知後直接跳轉至 `links.json` 內的 YouTube 或 Spotify 連結，無多餘網頁按鈕。
-3. **內建 NFC 寫入／讀取工具（[`MainActivity.kt`](./app/src/main/java/com/pinchenchen/yesungnfc/MainActivity.kt) / [`NfcTagManager.kt`](./app/src/main/java/com/pinchenchen/yesungnfc/NfcTagManager.kt)）**：
-   - 自動同步 `links.json`、支援 `01`～`09` 或自訂 Key、可切換通用網址／免點擊專用 MIME、支援 `Ndef` 與 `NdefFormatable` 寫入及標籤內容讀取。
-4. **App 內建更新（[`AppUpdater.kt`](./app/src/main/java/com/pinchenchen/yesungnfc/AppUpdater.kt)）**：
-   - 自動／手動檢查 GitHub Releases 最新版本，App 內下載 APK 並透過 `FileProvider` 直接覆蓋更新。
+請將以下 `assetlinks.json` 部署至根網域 **`https://pinchenchen.github.io/.well-known/assetlinks.json`**：
+
+```json
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.pinchenchen.yesungnfc",
+      "sha256_cert_fingerprints": [
+        "09:62:49:33:DF:1C:19:23:17:88:B6:25:14:36:80:88:38:19:9D:E8:B7:17:C9:49:07:35:0B:18:B3:A5:56:63"
+      ]
+    }
+  }
+]
+```
+
+### 部署步驟（GitHub Pages 根網域）
+1. 在 GitHub 建立名為 **`pinchenchen.github.io`** 的 **Public** Repository（預設分支 `main`）。
+2. 在該 Repo 根目錄新增空白檔案 **`.nojekyll`**（**必加**，否則 GitHub Pages 預設會略過 `.well-known` 隱藏資料夾導致 404）。
+3. 在該 Repo 建立 **`.well-known/assetlinks.json`**，貼上上方 JSON 並 Commit。
+4. 確認該 Repo 的 **Settings → Pages** 來源為 `main` 分支根目錄 `/`，等待部署完成後驗證：
+   ```bash
+   curl -i https://pinchenchen.github.io/.well-known/assetlinks.json
+   ```
+   確認回傳 **HTTP 200** 且 `Content-Type: application/json`。
+
+### ADB 驗證 App Links 狀態
+安裝最新版 APK 後，連接電腦執行：
+```bash
+adb shell pm verify-app-links --re-verify com.pinchenchen.yesungnfc
+adb shell pm get-app-links com.pinchenchen.yesungnfc
+```
+確認輸出中顯示：`pinchenchen.github.io: verified`。
 
 ---
 
 ## App 資訊與 9 張專輯對照表
 
 - **Package Name**：`com.pinchenchen.yesungnfc`
-- **APK 下載**：[Releases (Latest)](https://github.com/pinchenchen/yesung-nfc-player/releases/latest)（`v1.0.2` 以上可於 App 內直接檢查並更新）
+- **發布憑證 SHA-256**：`09:62:49:33:DF:1C:19:23:17:88:B6:25:14:36:80:88:38:19:9D:E8:B7:17:C9:49:07:35:0B:18:B3:A5:56:63`
+- **APK 下載**：[Releases (Latest)](https://github.com/pinchenchen/yesung-nfc-player/releases/latest)（支援 App 內建檢查更新與直接下載安裝）
+- **安全白名單**：僅允許跳轉 `youtube.com` / `www.youtube.com` / `m.youtube.com` / `youtu.be` / `music.youtube.com` / `open.spotify.com`（HTTPS）與 `spotify:` 媒體 URI，並具備雙來源快取避開（`?t=` + `no-cache`）與離線快取備援。
 
-| 編號 | 專輯與主打歌 | 目前 `links.json` 連結 | 通用模式 NFC 網址 |
+| 編號 | 專輯與主打歌 | 目前 `links.json` 連結 | NFC 寫入網址 |
 | :---: | :--- | :--- | :--- |
 | **01** | 《Here I Am》(2016) — 문 열어봐 (Here I am) | https://www.youtube.com/watch?v=SNVxS7DPADI | `https://pinchenchen.github.io/yesung-nfc-player/#01` |
 | **02** | 《Spring Falling》(2017) — 봄날의 소나기 (Paper Umbrella) | https://www.youtube.com/watch?v=sH0jdWpPv7o | `https://pinchenchen.github.io/yesung-nfc-player/#02` |
@@ -43,5 +73,3 @@
 | **07** | 《Unfading Sense》(2023) — Scented Things | https://www.youtube.com/watch?v=HaKvX3tZDHo | `https://pinchenchen.github.io/yesung-nfc-player/#07` |
 | **08** | 《It's Complicated》(2024) — It's Complicated | https://www.youtube.com/watch?v=VvRoUfd2F_o | `https://pinchenchen.github.io/yesung-nfc-player/#08` |
 | **09** | 《Where We Are》(2026) — Pedazos | https://www.youtube.com/watch?v=yhcmT6gd4kQ | `https://pinchenchen.github.io/yesung-nfc-player/#09` |
-
-> 更換為 YouTube 或 Spotify 連結只需直接修改根目錄 [`links.json`](./links.json)，無須重寫 NFC 標籤。

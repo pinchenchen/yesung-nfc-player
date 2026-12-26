@@ -9,8 +9,8 @@ import android.nfc.tech.NdefFormatable
 object NfcTagManager {
 
     const val PAGES_BASE_URL = "https://pinchenchen.github.io/yesung-nfc-player/"
+    const val PAGES_LINKS_URL = "https://pinchenchen.github.io/yesung-nfc-player/links.json"
     const val RAW_LINKS_URL = "https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json"
-    const val MIME_TYPE = "application/vnd.yesungnfc"
 
     data class WriteResult(val success: Boolean, val message: String)
 
@@ -24,20 +24,14 @@ object NfcTagManager {
 
     fun buildNfcUrl(key: String): String = "$PAGES_BASE_URL#${key.trim()}"
 
-    fun buildMessage(key: String, mimeOnly: Boolean): NdefMessage {
-        val cleanKey = key.trim()
-        val record = if (mimeOnly) {
-            NdefRecord.createMime(MIME_TYPE, cleanKey.toByteArray(Charsets.UTF_8))
-        } else {
-            NdefRecord.createUri(buildNfcUrl(cleanKey))
-        }
-        return NdefMessage(arrayOf(record))
+    fun buildUriMessage(key: String): NdefMessage {
+        return NdefMessage(arrayOf(NdefRecord.createUri(buildNfcUrl(key))))
     }
 
-    fun writeTag(tag: Tag, key: String, mimeOnly: Boolean): WriteResult {
-        val message = buildMessage(key, mimeOnly)
+    fun writeTag(tag: Tag, key: String): WriteResult {
+        val url = buildNfcUrl(key)
+        val message = buildUriMessage(key)
         val size = message.toByteArray().size
-        val summary = if (mimeOnly) "MIME ($MIME_TYPE → #$key)" else buildNfcUrl(key)
 
         val ndef = Ndef.get(tag)
         if (ndef != null) {
@@ -48,7 +42,7 @@ object NfcTagManager {
                     ndef.maxSize in 1 until size -> WriteResult(false, "寫入失敗：容量不足（需 $size / 上限 ${ndef.maxSize} bytes）。")
                     else -> {
                         ndef.writeNdefMessage(message)
-                        WriteResult(true, "寫入成功（$size / ${ndef.maxSize} bytes）\n$summary")
+                        WriteResult(true, "寫入成功（$size / ${ndef.maxSize} bytes）\n$url")
                     }
                 }
             } catch (e: Exception) {
@@ -63,7 +57,7 @@ object NfcTagManager {
             return try {
                 formatable.connect()
                 formatable.format(message)
-                WriteResult(true, "格式化並寫入成功（$size bytes）\n$summary")
+                WriteResult(true, "格式化並寫入成功（$size bytes）\n$url")
             } catch (e: Exception) {
                 WriteResult(false, "格式化寫入失敗：${e.message ?: "標籤移開過快"}")
             } finally {
@@ -95,8 +89,6 @@ object NfcTagManager {
         record.toUri()?.let { return "#$index [URI] $it" }
         val type = String(record.type, Charsets.UTF_8)
         return when {
-            record.tnf == NdefRecord.TNF_MIME_MEDIA ->
-                "#$index [MIME] $type → ${String(record.payload, Charsets.UTF_8)}"
             record.tnf == NdefRecord.TNF_EXTERNAL_TYPE && type == "android.com:pkg" ->
                 "#$index [AAR] ${String(record.payload, Charsets.UTF_8)}"
             else -> "#$index [TNF=${record.tnf}, ${record.payload.size} bytes]"

@@ -2,24 +2,48 @@
 <meta charset="utf-8">
 <script>
 (async () => {
+  const ALLOWED_HOSTS = new Set([
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "youtu.be",
+    "music.youtube.com",
+    "open.spotify.com"
+  ]);
+
+  function normalizeAndValidate(raw) {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return null;
+    const spotifyUri = trimmed.match(/^spotify:(track|album|playlist|episode|show):([A-Za-z0-9]+)(?::play)?$/i);
+    if (spotifyUri) {
+      return `https://open.spotify.com/${spotifyUri[1].toLowerCase()}/${spotifyUri[2]}`;
+    }
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === "https:" && ALLOWED_HOSTS.has(u.hostname.toLowerCase())) {
+        return u.toString();
+      }
+    } catch {}
+    return null;
+  }
+
   const key = (location.hash.slice(1) || new URLSearchParams(location.search).get("id") || "").trim();
   if (!key) return;
+
+  const ts = Date.now();
   const sources = [
-    `https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json?t=${Date.now()}`,
-    `./links.json?t=${Date.now()}`
+    `https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json?t=${ts}`,
+    `./links.json?t=${ts}`
   ];
   for (const src of sources) {
     try {
       const res = await fetch(src, { cache: "no-store" });
       if (!res.ok) continue;
-      const raw = ((await res.json())[key] || "").trim();
-      if (!raw) return;
-      const url = raw.replace(
-        /^spotify:(track|album|playlist|episode|show):([A-Za-z0-9]+).*/i,
-        "https://open.spotify.com/$1/$2"
-      );
-      location.replace(url);
-      return;
+      const target = normalizeAndValidate((await res.json())[key]);
+      if (target) {
+        location.replace(target);
+        return;
+      }
     } catch {}
   }
 })();
