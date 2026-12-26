@@ -11,15 +11,11 @@ import java.net.URL
 
 object AppUpdater {
 
-    const val RELEASES_PAGE_URL =
-        "https://github.com/pinchenchen/yesung-nfc-player/releases"
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/pinchenchen/yesung-nfc-player/releases/latest"
 
     data class ReleaseInfo(
         val tagName: String,
-        val title: String,
-        val htmlUrl: String,
         val apkDownloadUrl: String?,
         val apkSizeBytes: Long,
         val hasUpdate: Boolean
@@ -37,7 +33,7 @@ object AppUpdater {
 
         val body = try {
             if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("GitHub API 回應 HTTP ${conn.responseCode}")
+                throw IllegalStateException("HTTP ${conn.responseCode}")
             }
             conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
@@ -46,17 +42,13 @@ object AppUpdater {
 
         val json = JSONObject(body)
         val tagName = json.optString("tag_name").trim()
-        val title = json.optString("name").ifBlank { tagName }
-        val htmlUrl = json.optString("html_url").ifBlank { RELEASES_PAGE_URL }
-
         var apkUrl: String? = null
         var apkSize = 0L
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
-                val name = asset.optString("name")
-                if (name.endsWith(".apk", ignoreCase = true)) {
+                if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
                     apkUrl = asset.optString("browser_download_url").takeIf { it.isNotBlank() }
                     apkSize = asset.optLong("size", 0L)
                     break
@@ -64,21 +56,18 @@ object AppUpdater {
             }
         }
 
-        val hasUpdate = compareVersions(tagName, currentVersionName) > 0
         return ReleaseInfo(
             tagName = tagName,
-            title = title,
-            htmlUrl = htmlUrl,
             apkDownloadUrl = apkUrl,
             apkSizeBytes = apkSize,
-            hasUpdate = hasUpdate
+            hasUpdate = compareVersions(tagName, currentVersionName) > 0
         )
     }
 
     fun downloadApk(
         context: Context,
         downloadUrl: String,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+        onProgress: (Long, Long) -> Unit
     ): File {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val tempFile = File(updatesDir, "update.apk.part")
@@ -102,7 +91,7 @@ object AppUpdater {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (location.isNullOrBlank() || redirects >= 5) {
-                    throw IllegalStateException("下載重新導向失敗（HTTP $code）")
+                    throw IllegalStateException("重新導向失敗（HTTP $code）")
                 }
                 currentUrl = URL(URL(currentUrl), location).toString()
                 redirects++
@@ -113,7 +102,7 @@ object AppUpdater {
 
         try {
             if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("APK 下載失敗（HTTP ${conn.responseCode}）")
+                throw IllegalStateException("下載失敗（HTTP ${conn.responseCode}）")
             }
             val total = conn.contentLengthLong
             conn.inputStream.use { input ->
@@ -133,44 +122,32 @@ object AppUpdater {
             conn.disconnect()
         }
 
-        if (finalFile.exists()) {
-            finalFile.delete()
-        }
-        if (!tempFile.renameTo(finalFile)) {
-            throw IllegalStateException("無法儲存下載的 APK 檔案")
-        }
+        if (finalFile.exists()) finalFile.delete()
+        if (!tempFile.renameTo(finalFile)) throw IllegalStateException("無法儲存 APK")
         return finalFile
     }
 
     fun installApk(context: Context, apkFile: File) {
-        val apkUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
+        val apkUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
     }
 
-    internal fun compareVersions(remoteTag: String, localVersion: String): Int {
-        val remoteParts = parseVersionParts(remoteTag)
-        val localParts = parseVersionParts(localVersion)
-        val maxLen = maxOf(remoteParts.size, localParts.size)
-        for (i in 0 until maxLen) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val l = localParts.getOrElse(i) { 0 }
-            if (r != l) return r.compareTo(l)
+    private fun compareVersions(remoteTag: String, localVersion: String): Int {
+        val r = parseParts(remoteTag)
+        val l = parseParts(localVersion)
+        for (i in 0 until maxOf(r.size, l.size)) {
+            val cmp = r.getOrElse(i) { 0 }.compareTo(l.getOrElse(i) { 0 })
+            if (cmp != 0) return cmp
         }
         return 0
     }
 
-    private fun parseVersionParts(raw: String): List<Int> {
-        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
-        return cleaned.split(".")
+    private fun parseParts(raw: String): List<Int> =
+        raw.trim().removePrefix("v").removePrefix("V")
+            .split(".")
             .mapNotNull { part -> part.takeWhile { it.isDigit() }.toIntOrNull() }
-    }
 }

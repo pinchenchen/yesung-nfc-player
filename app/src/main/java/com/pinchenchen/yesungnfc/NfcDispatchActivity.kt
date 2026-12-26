@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.nfc.NdefMessage
+import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
 import android.os.Build
 import android.os.Bundle
@@ -34,31 +35,20 @@ class NfcDispatchActivity : Activity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        val uri = extractUri(intent)
-        if (uri == null || !isSupportedUri(uri)) {
+        val key = extractKey(intent)
+        if (key.isNullOrEmpty()) {
             finishSafely()
             return
         }
 
-        val key = uri.fragment?.trim()?.takeIf { it.isNotEmpty() }
-            ?: uri.getQueryParameter("id")?.trim()?.takeIf { it.isNotEmpty() }
-        if (key == null) {
-            finishSafely()
-            return
-        }
-
-        val fetchBaseUrl = resolveLinksJsonUrl(uri)
-        val separator = if (fetchBaseUrl.contains("?")) "&" else "?"
-        val fetchUrl = "$fetchBaseUrl${separator}t=${System.currentTimeMillis()}"
-
+        val fetchUrl = "${NfcTagManager.RAW_LINKS_URL}?t=${System.currentTimeMillis()}"
         executor.execute {
             try {
-                val jsonText = fetchText(fetchUrl)
-                val targetUrl = JSONObject(jsonText).optString(key).trim()
+                val targetUrl = JSONObject(fetchText(fetchUrl)).optString(key).trim()
                 if (targetUrl.isNotEmpty()) {
                     runOnUiThread {
                         try {
-                            launchMediaUrl(targetUrl)
+                            launchMedia(targetUrl)
                         } catch (_: Exception) {
                         } finally {
                             finishSafely()
@@ -72,67 +62,43 @@ class NfcDispatchActivity : Activity() {
         }
     }
 
-    private fun launchMediaUrl(targetUrl: String) {
-        val spotifyMatch = parseSpotifyResource(targetUrl)
-        if (spotifyMatch != null) {
-            val (type, id) = spotifyMatch
-            // Try Spotify native :play URI first to trigger immediate playback inside Spotify app
-            val spotifyPlayIntent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("spotify:$type:$id:play")
-            ).apply {
-                setPackage("com.spotify.music")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            try {
-                startActivity(spotifyPlayIntent)
-                return
-            } catch (_: ActivityNotFoundException) {
-                // Fall back to standard web/deep link if Spotify app is not installed
-                val webFallback = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://open.spotify.com/$type/$id")
-                ).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                startActivity(webFallback)
-                return
-            }
-        }
-
-        if (targetUrl.startsWith("https://") || targetUrl.startsWith("http://")) {
-            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(viewIntent)
-        }
-    }
-
-    private fun parseSpotifyResource(url: String): Pair<String, String>? {
-        val uriRegex = Regex(
-            "^spotify:(track|album|playlist|episode|show):([A-Za-z0-9]+)",
-            RegexOption.IGNORE_CASE
-        )
-        uriRegex.find(url)?.let { m ->
-            return m.groupValues[1].lowercase() to m.groupValues[2]
-        }
-
-        val webRegex = Regex(
-            "^https?://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(track|album|playlist|episode|show)/([A-Za-z0-9]+)",
-            RegexOption.IGNORE_CASE
-        )
-        webRegex.find(url)?.let { m ->
-            return m.groupValues[1].lowercase() to m.groupValues[2]
-        }
-
-        return null
-    }
-
-    private fun extractUri(intent: Intent?): Uri? {
+    private fun extractKey(intent: Intent?): String? {
         if (intent == null) return null
-        intent.data?.let { return it }
 
-        val messages: Array<NdefMessage>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // 1. Check custom MIME payload (application/vnd.yesungnfc)
+        val messages = readNdefMessages(intent)
+        messages?.forEach { msg ->
+            msg.records.forEach { rec ->
+                if (rec.tnf == NdefRecord.TNF_MIME_MEDIA &&
+                    String(rec.type, Charsets.UTF_8).equals(NfcTagManager.MIME_TYPE, ignoreCase = true)
+                ) {
+                    val key = String(rec.payload, Charsets.UTF_8).trim()
+                    if (key.isNotEmpty()) return key
+                }
+            }
+        }
+
+        // 2. Check GitHub Pages URI (#key or ?id=key)
+        val uri = intent.data ?: messages
+            ?.asSequence()
+            ?.flatMap { it.records.asSequence() }
+            ?.mapNotNull { it.toUri() }
+            ?.firstOrNull()
+            ?: return null
+
+        if (!uri.scheme.equals("https", ignoreCase = true) ||
+            !uri.host.equals("pinchenchen.github.io", ignoreCase = true) ||
+            uri.path?.startsWith("/yesung-nfc-player") != true
+        ) {
+            return null
+        }
+
+        return uri.fragment?.trim()?.takeIf { it.isNotEmpty() }
+            ?: uri.getQueryParameter("id")?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun readNdefMessages(intent: Intent): Array<NdefMessage>? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, NdefMessage::class.java)
         } else {
             @Suppress("DEPRECATION")
@@ -140,37 +106,42 @@ class NfcDispatchActivity : Activity() {
                 ?.filterIsInstance<NdefMessage>()
                 ?.toTypedArray()
         }
-
-        return messages
-            ?.asSequence()
-            ?.flatMap { it.records.asSequence() }
-            ?.mapNotNull { it.toUri() }
-            ?.firstOrNull()
     }
 
-    private fun isSupportedUri(uri: Uri): Boolean {
-        if (!uri.scheme.equals("https", ignoreCase = true)) return false
-        val host = uri.host?.lowercase() ?: return false
-        val path = uri.path ?: ""
+    private fun launchMedia(targetUrl: String) {
+        val spotify = parseSpotify(targetUrl)
+        if (spotify != null) {
+            val (type, id) = spotify
+            val playIntent = Intent(Intent.ACTION_VIEW, Uri.parse("spotify:$type:$id:play")).apply {
+                setPackage("com.spotify.music")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(playIntent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/$type/$id"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return
+            }
+        }
 
-        if (host == "pinchenchen.github.io" && path.startsWith("/yesung-nfc-player")) {
-            return true
+        if (targetUrl.startsWith("https://") || targetUrl.startsWith("http://")) {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
-        if (host == "raw.githubusercontent.com" &&
-            path.startsWith("/pinchenchen/yesung-nfc-player/") &&
-            path.endsWith("/links.json")
-        ) {
-            return true
-        }
-        return false
     }
 
-    private fun resolveLinksJsonUrl(uri: Uri): String {
-        return if (uri.host.equals("raw.githubusercontent.com", ignoreCase = true)) {
-            uri.buildUpon().fragment(null).build().toString()
-        } else {
-            NfcTagManager.REPO_RAW_BASE_URL
-        }
+    private fun parseSpotify(url: String): Pair<String, String>? {
+        Regex("^spotify:(track|album|playlist|episode|show):([A-Za-z0-9]+)", RegexOption.IGNORE_CASE)
+            .find(url)?.let { return it.groupValues[1].lowercase() to it.groupValues[2] }
+        Regex("^https?://open\\.spotify\\.com/(?:intl-[a-z-]+/)?(track|album|playlist|episode|show)/([A-Za-z0-9]+)", RegexOption.IGNORE_CASE)
+            .find(url)?.let { return it.groupValues[1].lowercase() to it.groupValues[2] }
+        return null
     }
 
     private fun fetchText(urlString: String): String {
@@ -180,12 +151,9 @@ class NfcDispatchActivity : Activity() {
             readTimeout = 8_000
             useCaches = false
             setRequestProperty("Cache-Control", "no-cache")
-            setRequestProperty("Accept", "application/json")
         }
         try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("HTTP ${conn.responseCode}")
-            }
+            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
             return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             conn.disconnect()
@@ -193,8 +161,6 @@ class NfcDispatchActivity : Activity() {
     }
 
     private fun finishSafely() {
-        if (!isFinishing && !isDestroyed) {
-            finish()
-        }
+        if (!isFinishing && !isDestroyed) finish()
     }
 }

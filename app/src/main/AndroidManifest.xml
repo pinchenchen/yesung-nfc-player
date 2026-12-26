@@ -12,8 +12,6 @@
 
     <queries>
         <package android:name="com.spotify.music" />
-        <package android:name="com.google.android.youtube" />
-        <package android:name="com.google.android.apps.youtube.music" />
     </queries>
 
     <application
@@ -42,7 +40,14 @@
             android:taskAffinity=""
             android:theme="@style/Theme.YesungNfc.Translucent">
 
-            <!-- Primary: GitHub Pages NFC URL (works without AAR; no-app phones open web player) -->
+            <!-- Zero-click MIME mode (bypasses Android 17 link notification) -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.yesungnfc" />
+            </intent-filter>
+
+            <!-- Universal GitHub Pages URL mode -->
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -59,34 +64,6 @@
                 <data
                     android:host="pinchenchen.github.io"
                     android:pathPrefix="/yesung-nfc-player"
-                    android:scheme="https" />
-            </intent-filter>
-
-            <!-- Legacy compatibility: raw.githubusercontent.com links.json URLs -->
-            <intent-filter>
-                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data
-                    android:host="raw.githubusercontent.com"
-                    android:path="/pinchenchen/yesung-nfc-player/main/links.json"
-                    android:scheme="https" />
-                <data
-                    android:host="raw.githubusercontent.com"
-                    android:path="/pinchenchen/yesung-nfc-player/refs/heads/main/links.json"
-                    android:scheme="https" />
-            </intent-filter>
-
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:host="raw.githubusercontent.com"
-                    android:path="/pinchenchen/yesung-nfc-player/main/links.json"
-                    android:scheme="https" />
-                <data
-                    android:host="raw.githubusercontent.com"
-                    android:path="/pinchenchen/yesung-nfc-player/refs/heads/main/links.json"
                     android:scheme="https" />
             </intent-filter>
 

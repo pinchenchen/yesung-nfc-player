@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rootScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0F141E"
@@ -14,11 +13,10 @@
         android:orientation="vertical"
         android:padding="20dp">
 
-        <!-- Header -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="YESUNG NFC Tool"
+            android:text="YESUNG NFC"
             android:textColor="#F8FAFC"
             android:textSize="24sp"
             android:textStyle="bold" />
@@ -39,11 +37,8 @@
             android:background="@drawable/bg_inset"
             android:paddingHorizontal="12dp"
             android:paddingVertical="6dp"
-            android:text="檢查 NFC 狀態中..."
-            android:textColor="#93C5FD"
             android:textSize="12sp" />
 
-        <!-- Active NFC Scan Banner (hidden by default) -->
         <LinearLayout
             android:id="@+id/bannerScanning"
             android:layout_width="match_parent"
@@ -60,7 +55,6 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="請將 NFC 標籤靠近手機背面感應區..."
                 android:textColor="#E0F2FE"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -79,7 +73,7 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- Card 1: NFC Writer / Reader -->
+        <!-- NFC Writer / Reader -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -98,7 +92,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="NFC 標籤寫入工具"
+                    android:text="NFC 寫入工具"
                     android:textColor="#F8FAFC"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -110,29 +104,20 @@
                     android:background="@drawable/bg_btn_secondary"
                     android:minWidth="0dp"
                     android:paddingHorizontal="12dp"
-                    android:text="重新同步清單"
+                    android:text="同步清單"
                     android:textAllCaps="false"
                     android:textColor="#CBD5E1"
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="選擇要寫入的專輯編號（links.json）"
-                android:textColor="#94A3B8"
-                android:textSize="12sp" />
-
             <Spinner
                 android:id="@+id/spinnerAlbum"
                 android:layout_width="match_parent"
                 android:layout_height="46dp"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_inset"
                 android:paddingHorizontal="10dp" />
 
-            <!-- Custom key input (shown when Custom selected) -->
             <EditText
                 android:id="@+id/etCustomKey"
                 android:layout_width="match_parent"
@@ -148,7 +133,6 @@
                 android:textSize="14sp"
                 android:visibility="gone" />
 
-            <!-- Preview Box -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -158,94 +142,64 @@
                 android:padding="12dp">
 
                 <TextView
+                    android:id="@+id/tvWritePreview"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="將寫入的 NFC 網址"
-                    android:textColor="#64748B"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/tvWriteUrlPreview"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
                     android:fontFamily="monospace"
                     android:textColor="#93C5FD"
                     android:textSize="12sp" />
 
                 <TextView
-                    android:id="@+id/tvTargetYoutube"
+                    android:id="@+id/tvTargetUrl"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:textColor="#CBD5E1"
                     android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/tvSizeEstimate"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:textColor="#94A3B8"
-                    android:textSize="11sp" />
             </LinearLayout>
 
             <CheckBox
-                android:id="@+id/cbIncludeAar"
+                android:id="@+id/cbMimeMode"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:checked="false"
-                android:text="強制鎖定本 App（附加 AAR；不勾選才能讓未安裝 App 的手機開網頁點擊播放）"
+                android:text="免點擊專用格式（繞過 Android 17 通知，但未裝 App 的手機無法感應）"
                 android:textColor="#E2E8F0"
                 android:textSize="12sp" />
 
-            <!-- Primary Write Button -->
-            <Button
-                android:id="@+id/btnWriteNfc"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_btn_primary"
-                android:text="開始寫入 NFC 標籤"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <!-- Secondary Read & Test Play Row -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="12dp"
                 android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnWriteNfc"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1.4"
+                    android:background="@drawable/bg_btn_primary"
+                    android:text="寫入 NFC 標籤"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnReadNfc"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_btn_secondary"
-                    android:text="讀取 / 檢查標籤"
-                    android:textAllCaps="false"
-                    android:textColor="#E2E8F0"
-                    android:textSize="13sp" />
-
-                <Button
-                    android:id="@+id/btnTestPlay"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="46dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_btn_secondary"
-                    android:text="試播此曲"
+                    android:text="讀取標籤"
                     android:textAllCaps="false"
                     android:textColor="#E2E8F0"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
-            <!-- Operation Result Log -->
             <TextView
                 android:id="@+id/tvNfcResult"
                 android:layout_width="match_parent"
@@ -253,12 +207,12 @@
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_inset"
                 android:padding="12dp"
-                android:text="尚未執行 NFC 讀寫。寫入 GitHub Pages 網址（不含 AAR）後：有安裝本 App 的手機感應直接自動播放 YouTube / Spotify；沒安裝 App 的手機（含 iPhone）感應會開啟網頁點擊播放。"
+                android:text="預設寫入通用 GitHub 網址：未裝 App 點通知會直接跳轉 YouTube / Spotify；Android 17 系統對網址型 NFC 會顯示一次通知，若要完全免點擊可改勾選上方專用格式。"
                 android:textColor="#CBD5E1"
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Card 2: App Update & GitHub Links -->
+        <!-- App Update -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -270,7 +224,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="App 更新與資料庫"
+                android:text="App 更新"
                 android:textColor="#F8FAFC"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -280,7 +234,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="點擊下方按鈕從 GitHub Releases 檢查最新版本。"
+                android:text="點擊檢查更新以從 GitHub Releases 取得最新版本。"
                 android:textColor="#CBD5E1"
                 android:textSize="13sp" />
 
@@ -317,45 +271,14 @@
                     android:layout_height="44dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
+                    android:alpha="0.45"
                     android:background="@drawable/bg_btn_primary"
                     android:enabled="false"
-                    android:alpha="0.45"
                     android:text="下載並安裝"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
                     android:textSize="13sp"
                     android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnOpenLinksJson"
-                    android:layout_width="0dp"
-                    android:layout_height="38dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_btn_secondary"
-                    android:text="編輯 links.json"
-                    android:textAllCaps="false"
-                    android:textColor="#94A3B8"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnOpenReleases"
-                    android:layout_width="0dp"
-                    android:layout_height="38dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_btn_secondary"
-                    android:text="GitHub Releases"
-                    android:textAllCaps="false"
-                    android:textColor="#94A3B8"
-                    android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
 

@@ -32,19 +32,11 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
-    private enum class ScanMode {
-        IDLE,
-        WRITE,
-        READ
-    }
+    private enum class ScanMode { IDLE, WRITE, READ }
 
-    private data class TrackOption(
-        val key: String?,
-        val label: String,
-        val youtubeUrl: String?
-    )
+    private data class TrackOption(val key: String?, val label: String, val targetUrl: String?)
 
-    private val knownAlbumLabels = linkedMapOf(
+    private val albumLabels = linkedMapOf(
         "01" to "01 — Here I Am (문 열어봐)",
         "02" to "02 — Spring Falling (Paper Umbrella)",
         "03" to "03 — Pink Magic",
@@ -58,7 +50,7 @@ class MainActivity : Activity() {
 
     private val executor = Executors.newCachedThreadPool()
     private var nfcAdapter: NfcAdapter? = null
-    private var scanMode: ScanMode = ScanMode.IDLE
+    private var scanMode = ScanMode.IDLE
     private var trackOptions: List<TrackOption> = emptyList()
     private var latestRelease: AppUpdater.ReleaseInfo? = null
     private var isDownloadingUpdate = false
@@ -72,20 +64,16 @@ class MainActivity : Activity() {
     private lateinit var btnRefreshLinks: Button
     private lateinit var spinnerAlbum: Spinner
     private lateinit var etCustomKey: EditText
-    private lateinit var tvWriteUrlPreview: TextView
-    private lateinit var tvTargetYoutube: TextView
-    private lateinit var tvSizeEstimate: TextView
-    private lateinit var cbIncludeAar: CheckBox
+    private lateinit var tvWritePreview: TextView
+    private lateinit var tvTargetUrl: TextView
+    private lateinit var cbMimeMode: CheckBox
     private lateinit var btnWriteNfc: Button
     private lateinit var btnReadNfc: Button
-    private lateinit var btnTestPlay: Button
     private lateinit var tvNfcResult: TextView
     private lateinit var tvUpdateStatus: TextView
     private lateinit var progressUpdate: ProgressBar
     private lateinit var btnCheckUpdate: Button
     private lateinit var btnInstallUpdate: Button
-    private lateinit var btnOpenLinksJson: Button
-    private lateinit var btnOpenReleases: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,9 +83,9 @@ class MainActivity : Activity() {
         applyEdgeToEdgeInsets()
 
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        tvSubtitle.text = "版本 v${BuildConfig.VERSION_NAME}  •  AAR: $packageName"
+        tvSubtitle.text = "v${BuildConfig.VERSION_NAME} • $packageName"
 
-        setupTrackSpinner(defaultLinksMap())
+        setupTrackSpinner(albumLabels.keys.associateWith { "" })
         setupListeners()
         refreshNfcStatus()
         fetchLinksFromGitHub(showToast = false)
@@ -107,9 +95,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshNfcStatus()
-        if (scanMode != ScanMode.IDLE) {
-            enableNfcReader()
-        }
+        if (scanMode != ScanMode.IDLE) enableNfcReader()
     }
 
     override fun onPause() {
@@ -132,42 +118,31 @@ class MainActivity : Activity() {
         btnRefreshLinks = findViewById(R.id.btnRefreshLinks)
         spinnerAlbum = findViewById(R.id.spinnerAlbum)
         etCustomKey = findViewById(R.id.etCustomKey)
-        tvWriteUrlPreview = findViewById(R.id.tvWriteUrlPreview)
-        tvTargetYoutube = findViewById(R.id.tvTargetYoutube)
-        tvSizeEstimate = findViewById(R.id.tvSizeEstimate)
-        cbIncludeAar = findViewById(R.id.cbIncludeAar)
+        tvWritePreview = findViewById(R.id.tvWritePreview)
+        tvTargetUrl = findViewById(R.id.tvTargetUrl)
+        cbMimeMode = findViewById(R.id.cbMimeMode)
         btnWriteNfc = findViewById(R.id.btnWriteNfc)
         btnReadNfc = findViewById(R.id.btnReadNfc)
-        btnTestPlay = findViewById(R.id.btnTestPlay)
         tvNfcResult = findViewById(R.id.tvNfcResult)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         progressUpdate = findViewById(R.id.progressUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         btnInstallUpdate = findViewById(R.id.btnInstallUpdate)
-        btnOpenLinksJson = findViewById(R.id.btnOpenLinksJson)
-        btnOpenReleases = findViewById(R.id.btnOpenReleases)
     }
 
     private fun applyEdgeToEdgeInsets() {
-        val basePad = (20 * resources.displayMetrics.density).toInt()
+        val base = (20 * resources.displayMetrics.density).toInt()
         rootContainer.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val sys = insets.getInsets(
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-                )
-                view.setPadding(
-                    basePad + sys.left,
-                    basePad + sys.top,
-                    basePad + sys.right,
-                    basePad + sys.bottom
-                )
+                val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(base + sys.left, base + sys.top, base + sys.right, base + sys.bottom)
             } else {
                 @Suppress("DEPRECATION")
                 view.setPadding(
-                    basePad + insets.systemWindowInsetLeft,
-                    basePad + insets.systemWindowInsetTop,
-                    basePad + insets.systemWindowInsetRight,
-                    basePad + insets.systemWindowInsetBottom
+                    base + insets.systemWindowInsetLeft,
+                    base + insets.systemWindowInsetTop,
+                    base + insets.systemWindowInsetRight,
+                    base + insets.systemWindowInsetBottom
                 )
             }
             insets
@@ -176,89 +151,46 @@ class MainActivity : Activity() {
 
     private fun setupListeners() {
         tvNfcState.setOnClickListener {
-            val adapter = nfcAdapter
-            if (adapter != null && !adapter.isEnabled) {
-                try {
-                    startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
-                } catch (_: Exception) {
-                }
+            if (nfcAdapter?.isEnabled == false) {
+                try { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) } catch (_: Exception) {}
             }
         }
 
         spinnerAlbum.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                val selected = trackOptions.getOrNull(pos)
-                etCustomKey.visibility = if (selected?.key == null) View.VISIBLE else View.GONE
+                etCustomKey.visibility = if (trackOptions.getOrNull(pos)?.key == null) View.VISIBLE else View.GONE
                 updateWritePreview()
             }
-
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
         etCustomKey.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                updateWritePreview()
-            }
+            override fun afterTextChanged(s: Editable?) = updateWritePreview()
         })
 
-        cbIncludeAar.setOnCheckedChangeListener { _, _ -> updateWritePreview() }
-
-        btnRefreshLinks.setOnClickListener {
-            fetchLinksFromGitHub(showToast = true)
-        }
+        cbMimeMode.setOnCheckedChangeListener { _, _ -> updateWritePreview() }
+        btnRefreshLinks.setOnClickListener { fetchLinksFromGitHub(showToast = true) }
 
         btnWriteNfc.setOnClickListener {
             val key = currentSelectedKey()
             if (key.isNullOrBlank()) {
-                Toast.makeText(this, "請輸入有效的編號 Key（例如 01）", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "請輸入有效的 Key（例如 01）", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (!ensureNfcReady()) return@setOnClickListener
-            enterScanMode(
-                ScanMode.WRITE,
-                "寫入模式（#$key）：請將 NFC 標籤靠近手機背面感應區..."
-            )
+            enterScanMode(ScanMode.WRITE, "寫入模式（#$key）：請將 NFC 標籤靠近手機背面...")
         }
 
         btnReadNfc.setOnClickListener {
             if (!ensureNfcReady()) return@setOnClickListener
-            enterScanMode(
-                ScanMode.READ,
-                "讀取模式：請將 NFC 標籤靠近手機背面感應區..."
-            )
+            enterScanMode(ScanMode.READ, "讀取模式：請將 NFC 標籤靠近手機背面...")
         }
 
-        btnCancelScan.setOnClickListener {
-            exitScanMode("已取消 NFC 掃描。")
-        }
-
-        btnTestPlay.setOnClickListener {
-            val selected = trackOptions.getOrNull(spinnerAlbum.selectedItemPosition)
-            val targetUrl = selected?.youtubeUrl
-            if (targetUrl.isNullOrBlank()) {
-                Toast.makeText(this, "目前清單中尚未對應此編號的音樂連結", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            openExternalUrl(targetUrl)
-        }
-
-        btnCheckUpdate.setOnClickListener {
-            checkForUpdates(silent = false)
-        }
-
-        btnInstallUpdate.setOnClickListener {
-            startDownloadAndInstall()
-        }
-
-        btnOpenLinksJson.setOnClickListener {
-            openExternalUrl("https://github.com/pinchenchen/yesung-nfc-player/blob/main/links.json")
-        }
-
-        btnOpenReleases.setOnClickListener {
-            openExternalUrl(latestRelease?.htmlUrl ?: AppUpdater.RELEASES_PAGE_URL)
-        }
+        btnCancelScan.setOnClickListener { exitScanMode("已取消 NFC 掃描。") }
+        btnCheckUpdate.setOnClickListener { checkForUpdates(silent = false) }
+        btnInstallUpdate.setOnClickListener { startDownloadAndInstall() }
     }
 
     private fun refreshNfcStatus() {
@@ -269,109 +201,81 @@ class MainActivity : Activity() {
                 tvNfcState.setTextColor(0xFFF87171.toInt())
             }
             adapter.isEnabled -> {
-                tvNfcState.text = "● NFC 已開啟，可隨時讀寫標籤"
+                tvNfcState.text = "● NFC 已開啟"
                 tvNfcState.setTextColor(0xFF4ADE80.toInt())
             }
             else -> {
-                tvNfcState.text = "⚠ NFC 未開啟（點此前往系統設定開啟）"
+                tvNfcState.text = "⚠ NFC 未開啟（點此前往設定）"
                 tvNfcState.setTextColor(0xFFFBBF24.toInt())
             }
         }
     }
 
     private fun ensureNfcReady(): Boolean {
-        val adapter = nfcAdapter
-        if (adapter == null) {
-            Toast.makeText(this, "此裝置不支援 NFC 功能", Toast.LENGTH_SHORT).show()
-            return false
+        val adapter = nfcAdapter ?: return false.also {
+            Toast.makeText(this, "此裝置不支援 NFC", Toast.LENGTH_SHORT).show()
         }
         if (!adapter.isEnabled) {
-            Toast.makeText(this, "請先開啟手機 NFC", Toast.LENGTH_SHORT).show()
-            try {
-                startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
-            } catch (_: Exception) {
-            }
+            Toast.makeText(this, "請先開啟 NFC", Toast.LENGTH_SHORT).show()
+            try { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) } catch (_: Exception) {}
             return false
         }
         return true
     }
 
-    private fun enterScanMode(mode: ScanMode, bannerText: String) {
+    private fun enterScanMode(mode: ScanMode, message: String) {
         scanMode = mode
-        tvBannerMessage.text = bannerText
+        tvBannerMessage.text = message
         bannerScanning.visibility = View.VISIBLE
         enableNfcReader()
     }
 
-    private fun exitScanMode(statusMessage: String? = null) {
+    private fun exitScanMode(resultText: String? = null) {
         scanMode = ScanMode.IDLE
         bannerScanning.visibility = View.GONE
         disableNfcReader()
-        if (!statusMessage.isNullOrBlank()) {
-            tvNfcResult.text = statusMessage
-        }
+        if (!resultText.isNullOrBlank()) tvNfcResult.text = resultText
     }
 
     private fun enableNfcReader() {
-        val adapter = nfcAdapter ?: return
         val flags = NfcAdapter.FLAG_READER_NFC_A or
             NfcAdapter.FLAG_READER_NFC_B or
             NfcAdapter.FLAG_READER_NFC_F or
             NfcAdapter.FLAG_READER_NFC_V
-        adapter.enableReaderMode(this, { tag -> onTagDiscovered(tag) }, flags, null)
+        nfcAdapter?.enableReaderMode(this, { tag -> onTagDiscovered(tag) }, flags, null)
     }
 
     private fun disableNfcReader() {
-        try {
-            nfcAdapter?.disableReaderMode(this)
-        } catch (_: Exception) {
-        }
+        try { nfcAdapter?.disableReaderMode(this) } catch (_: Exception) {}
     }
 
     private fun onTagDiscovered(tag: Tag) {
         when (scanMode) {
             ScanMode.WRITE -> {
-                val key = currentSelectedKey()
-                if (key.isNullOrBlank()) {
-                    runOnUiThread { exitScanMode("寫入失敗：未指定有效編號。") }
-                    return
-                }
-                val url = NfcTagManager.buildNfcUrl(key)
-                val aar = if (cbIncludeAar.isChecked) packageName else null
-                val result = NfcTagManager.writeTag(tag, url, aar)
+                val key = currentSelectedKey() ?: return runOnUiThread { exitScanMode("未指定有效編號。") }
+                val res = NfcTagManager.writeTag(tag, key, mimeOnly = cbMimeMode.isChecked)
                 runOnUiThread {
-                    vibrateFeedback(result.success)
-                    val prefix = if (result.success) "✅ " else "❌ "
-                    exitScanMode("$prefix${result.message}")
-                    Toast.makeText(
-                        this,
-                        if (result.success) "NFC 標籤寫入成功！" else "NFC 寫入失敗",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    vibrate(res.success)
+                    exitScanMode("${if (res.success) "✅ " else "❌ "}${res.message}")
+                    Toast.makeText(this, if (res.success) "寫入成功" else "寫入失敗", Toast.LENGTH_SHORT).show()
                 }
             }
             ScanMode.READ -> {
                 val info = NfcTagManager.readTag(tag)
-                val writableText = when (info.isWritable) {
+                val status = when (info.isWritable) {
                     true -> "可寫入"
-                    false -> "唯讀（已鎖定）"
+                    false -> "唯讀"
                     null -> "未知"
                 }
-                val sizeText = if (info.usedBytes != null && info.maxBytes != null) {
+                val size = if (info.usedBytes != null && info.maxBytes != null) {
                     "${info.usedBytes} / ${info.maxBytes} bytes"
-                } else {
-                    "未知"
-                }
+                } else "未知"
                 val report = buildString {
-                    appendLine("🔍 NFC 標籤讀取結果")
-                    appendLine("Tag ID：${info.idHex}")
-                    appendLine("技術規格：${info.techSummary}")
-                    appendLine("容量 / 狀態：$sizeText（$writableText）")
-                    appendLine("紀錄內容：")
-                    info.recordsSummary.forEach { appendLine("  $it") }
+                    appendLine("Tag ID：${info.idHex}（$size，$status）")
+                    info.recordsSummary.forEach { appendLine(it) }
                 }.trim()
                 runOnUiThread {
-                    vibrateFeedback(true)
+                    vibrate(true)
                     exitScanMode(report)
                 }
             }
@@ -379,7 +283,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun vibrateFeedback(success: Boolean) {
+    private fun vibrate(success: Boolean) {
         try {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -387,48 +291,22 @@ class MainActivity : Activity() {
                 @Suppress("DEPRECATION")
                 getSystemService(VIBRATOR_SERVICE) as? Vibrator
             }
-            val duration = if (success) 60L else 180L
-            vibrator?.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun defaultLinksMap(): LinkedHashMap<String, String> {
-        return linkedMapOf(
-            "01" to "https://www.youtube.com/watch?v=SNVxS7DPADI",
-            "02" to "https://www.youtube.com/watch?v=sH0jdWpPv7o",
-            "03" to "https://www.youtube.com/watch?v=Tel9LEfAzwI",
-            "04" to "https://www.youtube.com/watch?v=lzTAdIAneKA",
-            "05" to "https://www.youtube.com/watch?v=-g8BzILb4pM",
-            "06" to "https://www.youtube.com/watch?v=dK7a9rDgU3g",
-            "07" to "https://www.youtube.com/watch?v=HaKvX3tZDHo",
-            "08" to "https://www.youtube.com/watch?v=VvRoUfd2F_o",
-            "09" to "https://www.youtube.com/watch?v=yhcmT6gd4kQ"
-        )
+            vibrator?.vibrate(VibrationEffect.createOneShot(if (success) 60L else 180L, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (_: Exception) {}
     }
 
     private fun setupTrackSpinner(links: Map<String, String>) {
-        val currentKey = currentSelectedKey()
-        val sortedKeys = links.keys.sorted()
-        val list = mutableListOf<TrackOption>()
-        for (key in sortedKeys) {
-            val label = knownAlbumLabels[key] ?: "$key — 自訂曲目"
-            list.add(TrackOption(key = key, label = label, youtubeUrl = links[key]))
-        }
-        list.add(TrackOption(key = null, label = "自訂編號（手動輸入 Key）", youtubeUrl = null))
+        val previousKey = currentSelectedKey()
+        val list = links.keys.sorted().map { k ->
+            TrackOption(k, albumLabels[k] ?: "$k — 自訂曲目", links[k]?.takeIf { it.isNotBlank() })
+        } + TrackOption(null, "自訂編號（手動輸入 Key）", null)
         trackOptions = list
 
-        val adapter = ArrayAdapter(
-            this,
-            R.layout.spinner_item,
-            list.map { it.label }
-        ).apply {
+        spinnerAlbum.adapter = ArrayAdapter(this, R.layout.spinner_item, list.map { it.label }).apply {
             setDropDownViewResource(R.layout.spinner_dropdown_item)
         }
-        spinnerAlbum.adapter = adapter
-
-        if (!currentKey.isNullOrBlank()) {
-            val idx = list.indexOfFirst { it.key == currentKey }
+        if (!previousKey.isNullOrBlank()) {
+            val idx = list.indexOfFirst { it.key == previousKey }
             if (idx >= 0) spinnerAlbum.setSelection(idx)
         }
         updateWritePreview()
@@ -436,45 +314,32 @@ class MainActivity : Activity() {
 
     private fun currentSelectedKey(): String? {
         val selected = trackOptions.getOrNull(spinnerAlbum.selectedItemPosition) ?: return null
-        return if (selected.key != null) {
-            selected.key
-        } else {
-            etCustomKey.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-        }
+        return selected.key ?: etCustomKey.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     private fun updateWritePreview() {
         val key = currentSelectedKey()
         if (key.isNullOrBlank()) {
-            tvWriteUrlPreview.text = "${NfcTagManager.PAGES_BASE_URL}#<key>"
-            tvTargetYoutube.text = "目標音樂連結：請先輸入編號 Key"
-            tvSizeEstimate.text = ""
+            tvWritePreview.text = "請輸入編號 Key"
+            tvTargetUrl.text = ""
             return
         }
-
-        val url = NfcTagManager.buildNfcUrl(key)
-        val aar = if (cbIncludeAar.isChecked) packageName else null
-        val bytes = NfcTagManager.estimatePayloadBytes(url, aar)
-        val selected = trackOptions.getOrNull(spinnerAlbum.selectedItemPosition)
-        val target = selected?.youtubeUrl
-        val targetLabel = if (!target.isNullOrBlank()) {
-            val platform = NfcTagManager.detectPlatformName(target)
-            "目標連結（$platform）：$target"
+        val mimeOnly = cbMimeMode.isChecked
+        val bytes = NfcTagManager.buildMessage(key, mimeOnly).toByteArray().size
+        tvWritePreview.text = if (mimeOnly) {
+            "MIME：${NfcTagManager.MIME_TYPE} → #$key（$bytes bytes）"
         } else {
-            "目標連結：感應時將動態讀取 GitHub links.json（支援 YouTube / Spotify）"
+            "${NfcTagManager.buildNfcUrl(key)}（$bytes bytes）"
         }
-
-        tvWriteUrlPreview.text = url
-        tvTargetYoutube.text = targetLabel
-        tvSizeEstimate.text = "預估寫入大小：$bytes bytes（NTAG213 上限 137 bytes／NTAG215 上限 492 bytes）"
+        val target = trackOptions.getOrNull(spinnerAlbum.selectedItemPosition)?.targetUrl
+        tvTargetUrl.text = if (!target.isNullOrBlank()) "目標：$target" else "目標：感應時動態讀取 GitHub links.json"
     }
 
     private fun fetchLinksFromGitHub(showToast: Boolean) {
         btnRefreshLinks.isEnabled = false
         executor.execute {
             try {
-                val url = "${NfcTagManager.REPO_RAW_BASE_URL}?t=${System.currentTimeMillis()}"
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                val conn = (URL("${NfcTagManager.RAW_LINKS_URL}?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 8_000
                     readTimeout = 8_000
@@ -482,44 +347,24 @@ class MainActivity : Activity() {
                     setRequestProperty("Cache-Control", "no-cache")
                 }
                 val text = try {
-                    if (conn.responseCode !in 200..299) {
-                        throw IllegalStateException("HTTP ${conn.responseCode}")
-                    }
+                    if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
                     conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } finally {
                     conn.disconnect()
                 }
                 val json = JSONObject(text)
                 val map = linkedMapOf<String, String>()
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    map[k] = json.optString(k).trim()
-                }
+                json.keys().forEach { k -> map[k] = json.optString(k).trim() }
                 if (map.isNotEmpty()) {
                     runOnUiThread {
                         setupTrackSpinner(map)
                         btnRefreshLinks.isEnabled = true
-                        if (showToast) {
-                            Toast.makeText(
-                                this,
-                                "已同步最新 links.json（共 ${map.size} 首）",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
+                        if (showToast) Toast.makeText(this, "已同步 ${map.size} 首曲目", Toast.LENGTH_SHORT).show()
                     }
                     return@execute
                 }
             } catch (e: Exception) {
-                if (showToast) {
-                    runOnUiThread {
-                        Toast.makeText(
-                            this,
-                            "同步 links.json 失敗：${e.message}",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
+                if (showToast) runOnUiThread { Toast.makeText(this, "同步失敗：${e.message}", Toast.LENGTH_SHORT).show() }
             }
             runOnUiThread { btnRefreshLinks.isEnabled = true }
         }
@@ -528,9 +373,7 @@ class MainActivity : Activity() {
     private fun checkForUpdates(silent: Boolean) {
         if (isDownloadingUpdate) return
         btnCheckUpdate.isEnabled = false
-        if (!silent) {
-            tvUpdateStatus.text = "正在檢查 GitHub Releases 最新版本..."
-        }
+        if (!silent) tvUpdateStatus.text = "正在檢查更新..."
 
         executor.execute {
             try {
@@ -539,56 +382,41 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     btnCheckUpdate.isEnabled = true
                     if (info.hasUpdate && !info.apkDownloadUrl.isNullOrBlank()) {
-                        val sizeKb = if (info.apkSizeBytes > 0) "${info.apkSizeBytes / 1024} KB" else "未知大小"
-                        tvUpdateStatus.text =
-                            "🆕 發現新版本 ${info.tagName}（目前為 v${BuildConfig.VERSION_NAME}，APK 約 $sizeKb），點擊「下載並安裝」即可更新。"
-                        setInstallButtonEnabled(true)
-                    } else if (info.hasUpdate) {
-                        tvUpdateStatus.text =
-                            "🆕 發現新版本 ${info.tagName}，但尚未找到 APK 附件，請開啟 GitHub Releases 頁面查看。"
-                        setInstallButtonEnabled(false)
+                        tvUpdateStatus.text = "發現新版本 ${info.tagName}（目前 v${BuildConfig.VERSION_NAME}）"
+                        setInstallEnabled(true)
                     } else {
-                        tvUpdateStatus.text =
-                            "✅ 目前已是最新版本（v${BuildConfig.VERSION_NAME}，GitHub 最新：${info.tagName}）。"
-                        setInstallButtonEnabled(false)
+                        tvUpdateStatus.text = "已是最新版本（v${BuildConfig.VERSION_NAME}）"
+                        setInstallEnabled(false)
                     }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     btnCheckUpdate.isEnabled = true
-                    if (!silent) {
-                        tvUpdateStatus.text = "檢查更新失敗：${e.message ?: "請檢查網路連線"}"
-                    }
+                    if (!silent) tvUpdateStatus.text = "檢查失敗：${e.message ?: "請檢查網路"}"
                 }
             }
         }
     }
 
     private fun startDownloadAndInstall() {
-        val release = latestRelease
-        val apkUrl = release?.apkDownloadUrl
-        if (apkUrl.isNullOrBlank() || isDownloadingUpdate) return
+        val release = latestRelease ?: return
+        val apkUrl = release.apkDownloadUrl ?: return
+        if (isDownloadingUpdate) return
 
         if (!packageManager.canRequestPackageInstalls()) {
-            tvUpdateStatus.text = "請先允許「YESUNG NFC」安裝未知應用程式，設定完成後再點一次「下載並安裝」。"
-            Toast.makeText(this, "請允許安裝未知應用程式權限", Toast.LENGTH_LONG).show()
+            tvUpdateStatus.text = "請先允許安裝未知應用程式，設定完成後再點一次下載。"
             try {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(intent)
-            } catch (_: Exception) {
-            }
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {}
             return
         }
 
         isDownloadingUpdate = true
         btnCheckUpdate.isEnabled = false
-        setInstallButtonEnabled(false)
+        setInstallEnabled(false)
         progressUpdate.visibility = View.VISIBLE
         progressUpdate.isIndeterminate = true
-        tvUpdateStatus.text = "正在下載 ${release.tagName} APK..."
+        tvUpdateStatus.text = "正在下載 ${release.tagName}..."
 
         executor.execute {
             try {
@@ -598,47 +426,34 @@ class MainActivity : Activity() {
                             progressUpdate.isIndeterminate = false
                             val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
                             progressUpdate.progress = pct
-                            tvUpdateStatus.text =
-                                "下載中 ${release.tagName}：$pct%（${downloaded / 1024} / ${total / 1024} KB）"
-                        } else {
-                            tvUpdateStatus.text = "下載中 ${release.tagName}：${downloaded / 1024} KB..."
+                            tvUpdateStatus.text = "下載中 ${release.tagName}：$pct%"
                         }
                     }
                 }
                 runOnUiThread {
                     isDownloadingUpdate = false
                     btnCheckUpdate.isEnabled = true
-                    setInstallButtonEnabled(true)
+                    setInstallEnabled(true)
                     progressUpdate.visibility = View.GONE
-                    tvUpdateStatus.text = "✅ 下載完成，正在開啟系統安裝畫面..."
-                    try {
-                        AppUpdater.installApk(this, apkFile)
-                    } catch (e: Exception) {
-                        tvUpdateStatus.text = "啟動安裝器失敗：${e.message}"
+                    tvUpdateStatus.text = "下載完成，正在開啟安裝器..."
+                    try { AppUpdater.installApk(this, apkFile) } catch (e: Exception) {
+                        tvUpdateStatus.text = "啟動安裝失敗：${e.message}"
                     }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     isDownloadingUpdate = false
                     btnCheckUpdate.isEnabled = true
-                    setInstallButtonEnabled(true)
+                    setInstallEnabled(true)
                     progressUpdate.visibility = View.GONE
-                    tvUpdateStatus.text = "下載更新失敗：${e.message ?: "請稍後再試"}"
+                    tvUpdateStatus.text = "下載失敗：${e.message}"
                 }
             }
         }
     }
 
-    private fun setInstallButtonEnabled(enabled: Boolean) {
+    private fun setInstallEnabled(enabled: Boolean) {
         btnInstallUpdate.isEnabled = enabled
         btnInstallUpdate.alpha = if (enabled) 1.0f else 0.45f
-    }
-
-    private fun openExternalUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: Exception) {
-            Toast.makeText(this, "無法開啟連結：$url", Toast.LENGTH_SHORT).show()
-        }
     }
 }
