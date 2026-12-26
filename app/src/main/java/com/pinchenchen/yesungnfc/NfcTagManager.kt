@@ -8,6 +8,9 @@ import android.nfc.tech.NdefFormatable
 
 object NfcTagManager {
 
+    const val PAGES_BASE_URL =
+        "https://pinchenchen.github.io/yesung-nfc-player/"
+
     const val REPO_RAW_BASE_URL =
         "https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json"
 
@@ -25,7 +28,17 @@ object NfcTagManager {
         val recordsSummary: List<String>
     )
 
-    fun buildRawUrl(key: String): String = "$REPO_RAW_BASE_URL#${key.trim()}"
+    fun buildNfcUrl(key: String): String = "$PAGES_BASE_URL#${key.trim()}"
+
+    fun detectPlatformName(url: String): String {
+        val lower = url.lowercase()
+        return when {
+            lower.contains("spotify.com") || lower.startsWith("spotify:") -> "Spotify"
+            lower.contains("music.youtube.com") -> "YouTube Music"
+            lower.contains("youtube.com") || lower.contains("youtu.be") -> "YouTube"
+            else -> "音樂連結"
+        }
+    }
 
     fun buildNdefMessage(url: String, aarPackage: String?): NdefMessage {
         val records = mutableListOf<NdefRecord>()
@@ -57,10 +70,14 @@ object NfcTagManager {
                     )
                 } else {
                     ndef.writeNdefMessage(message)
-                    val aarNote = if (aarPackage != null) "（含 AAR）" else "（僅網址）"
+                    val modeNote = if (aarPackage != null) {
+                        "（含 AAR，僅限本 App）"
+                    } else {
+                        "（通用模式：有 App 自動播、無 App 開網頁點擊播）"
+                    }
                     WriteResult(
                         true,
-                        "寫入成功$aarNote！\n寫入大小：$payloadSize / ${ndef.maxSize} bytes\n網址：$url"
+                        "寫入成功$modeNote！\n寫入大小：$payloadSize / ${ndef.maxSize} bytes\n網址：$url"
                     )
                 }
             } catch (e: Exception) {
@@ -78,10 +95,14 @@ object NfcTagManager {
             return try {
                 formatable.connect()
                 formatable.format(message)
-                val aarNote = if (aarPackage != null) "（含 AAR）" else "（僅網址）"
+                val modeNote = if (aarPackage != null) {
+                    "（含 AAR，僅限本 App）"
+                } else {
+                    "（通用模式：有 App 自動播、無 App 開網頁點擊播）"
+                }
                 WriteResult(
                     true,
-                    "格式化並寫入成功$aarNote！\n寫入大小：$payloadSize bytes\n網址：$url"
+                    "格式化並寫入成功$modeNote！\n寫入大小：$payloadSize bytes\n網址：$url"
                 )
             } catch (e: Exception) {
                 WriteResult(false, "格式化寫入失敗：${e.message ?: "標籤移開過快或格式不支援"}")

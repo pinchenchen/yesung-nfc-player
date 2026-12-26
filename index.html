@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F141E" />
+  <title>YESUNG NFC Music Player</title>
+  <style>
+    :root {
+      --bg: #0f141e;
+      --card: #18202f;
+      --card-border: #28344a;
+      --inset: #111722;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --yt: #ff2c46;
+      --spotify: #1db954;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100dvh;
+      background: radial-gradient(circle at top, #172554 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(24, 32, 47, 0.94);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      padding: 24px 20px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(12px);
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #93c5fd;
+      text-transform: uppercase;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+    }
+
+    .badge.youtube {
+      background: rgba(255, 44, 70, 0.16);
+      color: #fda4af;
+      border-color: rgba(255, 44, 70, 0.35);
+    }
+
+    .badge.spotify {
+      background: rgba(29, 185, 84, 0.16);
+      color: #86efac;
+      border-color: rgba(29, 185, 84, 0.35);
+    }
+
+    .cover-wrap {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--inset);
+      border: 1px solid var(--card-border);
+      margin-bottom: 18px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cover-wrap.show {
+      display: flex;
+    }
+
+    .cover-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .track-num {
+      font-size: 12px;
+      color: #93c5fd;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .track-title {
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.35;
+      margin-bottom: 6px;
+    }
+
+    .track-sub {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 20px;
+      word-break: break-all;
+    }
+
+    .play-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 15px 18px;
+      border-radius: 14px;
+      border: none;
+      text-decoration: none;
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      background: var(--accent);
+      box-shadow: 0 10px 24px rgba(59, 130, 246, 0.35);
+      transition: transform 0.12s ease, opacity 0.12s ease;
+      cursor: pointer;
+    }
+
+    .play-btn:active {
+      transform: scale(0.98);
+    }
+
+    .play-btn.youtube {
+      background: linear-gradient(135deg, #ff2c46, #e11d48);
+      box-shadow: 0 10px 24px rgba(225, 29, 72, 0.35);
+    }
+
+    .play-btn.spotify {
+      background: linear-gradient(135deg, #1db954, #15803d);
+      box-shadow: 0 10px 24px rgba(29, 185, 84, 0.35);
+    }
+
+    .track-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .track-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--inset);
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      text-decoration: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .track-item:hover {
+      border-color: #60a5fa;
+    }
+
+    .track-item-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .track-item-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-item-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .track-item-go {
+      font-size: 12px;
+      font-weight: 700;
+      color: #93c5fd;
+      flex-shrink: 0;
+    }
+
+    .footer {
+      margin-top: 20px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .footer a {
+      color: #93c5fd;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .status-box {
+      padding: 18px 14px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="header">
+      <div class="brand">YESUNG 10th NFC</div>
+      <div id="platformBadge" class="badge">Music</div>
+    </div>
+
+    <div id="content">
+      <div class="status-box">正在讀取曲目資訊...</div>
+    </div>
+
+    <div class="footer">
+      Android 用戶安裝
+      <a href="https://github.com/pinchenchen/yesung-nfc-player/releases/latest" target="_blank" rel="noopener">YESUNG NFC App</a>
+      後，感應標籤可免點擊直接自動播放。
+    </div>
+  </main>
+
+  <script>
+    const RAW_LINKS_URL = "https://raw.githubusercontent.com/pinchenchen/yesung-nfc-player/main/links.json";
+    const ALBUM_META = {
+      "01": { album: "《Here I Am》(2016)", song: "문 열어봐 (Here I am)" },
+      "02": { album: "《Spring Falling》(2017)", song: "봄날의 소나기 (Paper Umbrella)" },
+      "03": { album: "《Pink Magic》(2019)", song: "Pink Magic" },
+      "04": { album: "《Beautiful Night》(2021)", song: "Beautiful Night" },
+      "05": { album: "《Sensory Flows》(2023)", song: "Small Things" },
+      "06": { album: "《Floral Sense》(2023)", song: "Floral Sense (Feat. 윈터 of aespa)" },
+      "07": { album: "《Unfading Sense》(2023)", song: "Scented Things" },
+      "08": { album: "《It's Complicated》(2024)", song: "It's Complicated" },
+      "09": { album: "《Where We Are》(2026)", song: "Pedazos" }
+    };
+
+    function getRequestedKey() {
+      const hash = (window.location.hash || "").replace(/^#/, "").trim();
+      if (hash) return hash;
+      const params = new URLSearchParams(window.location.search);
+      return (params.get("id") || "").trim();
+    }
+
+    function normalizePlayableUrl(rawUrl) {
+      const trimmed = (rawUrl || "").trim();
+      const spotifyUriMatch = trimmed.match(/^spotify:(track|album|playlist|episode|show):([A-Za-z0-9]+)/i);
+      if (spotifyUriMatch) {
+        return `https://open.spotify.com/${spotifyUriMatch[1].toLowerCase()}/${spotifyUriMatch[2]}`;
+      }
+      return trimmed;
+    }
+
+    function detectService(url) {
+      const lower = url.toLowerCase();
+      if (lower.includes("spotify.com") || lower.startsWith("spotify:")) {
+        return { id: "spotify", name: "Spotify", btnClass: "spotify" };
+      }
+      if (lower.includes("music.youtube.com")) {
+        return { id: "youtube", name: "YouTube Music", btnClass: "youtube" };
+      }
+      if (lower.includes("youtube.com") || lower.includes("youtu.be")) {
+        return { id: "youtube", name: "YouTube", btnClass: "youtube" };
+      }
+      return { id: "other", name: "Music", btnClass: "" };
+    }
+
+    function extractYoutubeId(url) {
+      try {
+        const u = new URL(url);
+        if (u.hostname.includes("youtu.be")) {
+          return u.pathname.replace(/^\//, "").split("/")[0] || null;
+        }
+        const v = u.searchParams.get("v");
+        if (v) return v;
+        const m = u.pathname.match(/\/(shorts|embed)\/([A-Za-z0-9_-]{6,})/);
+        return m ? m[2] : null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function loadLinks() {
+      const ts = Date.now();
+      for (const base of [RAW_LINKS_URL, "./links.json"]) {
+        try {
+          const resp = await fetch(`${base}?t=${ts}`, { cache: "no-store" });
+          if (resp.ok) {
+            return await resp.json();
+          }
+        } catch {
+          // try fallback
+        }
+      }
+      throw new Error("無法載入 links.json");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadSpotifyMeta(url) {
+      try {
+        const resp = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+        if (!resp.ok) return null;
+        return await resp.json();
+      } catch {
+        return null;
+      }
+    }
+
+    function renderSingleTrack(key, rawUrl) {
+      const playUrl = normalizePlayableUrl(rawUrl);
+      const service = detectService(playUrl);
+      const meta = ALBUM_META[key];
+      const badge = document.getElementById("platformBadge");
+      badge.textContent = service.name;
+      badge.className = `badge ${service.btnClass}`;
+
+      const title = meta ? meta.song : `曲目 #${key}`;
+      const subtitle = meta ? `${meta.album}` : "點擊下方按鈕前往播放";
+      const ytId = service.id === "youtube" ? extractYoutubeId(playUrl) : null;
+      const thumbUrl = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : "";
+
+      document.title = `${title} — YESUNG NFC`;
+
+      const content = document.getElementById("content");
+      content.innerHTML = `
+        <div id="coverWrap" class="cover-wrap ${thumbUrl ? "show" : ""}">
+          ${thumbUrl ? `<img id="coverImg" src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(title)}" />` : ""}
+        </div>
+        <div class="track-num">NFC TAG #${escapeHtml(key)}</div>
+        <h1 class="track-title">${escapeHtml(title)}</h1>
+        <p class="track-sub">${escapeHtml(subtitle)}</p>
+        <a class="play-btn ${service.btnClass}" href="${escapeHtml(playUrl)}">
+          <span>▶</span>
+          <span>點擊前往 ${escapeHtml(service.name)} 播放</span>
+        </a>
+      `;
+
+      if (service.id === "spotify") {
+        loadSpotifyMeta(playUrl).then((data) => {
+          if (!data || !data.thumbnail_url) return;
+          const wrap = document.getElementById("coverWrap");
+          if (wrap) {
+            wrap.innerHTML = `<img src="${escapeHtml(data.thumbnail_url)}" alt="${escapeHtml(data.title || title)}" />`;
+            wrap.classList.add("show");
+          }
+        });
+      }
+    }
+
+    function renderAllTracks(links) {
+      const badge = document.getElementById("platformBadge");
+      badge.textContent = `${Object.keys(links).length} 首曲目`;
+      badge.className = "badge";
+
+      const items = Object.keys(links)
+        .sort()
+        .map((key) => {
+          const playUrl = normalizePlayableUrl(links[key]);
+          const service = detectService(playUrl);
+          const meta = ALBUM_META[key];
+          const label = meta ? `${key} · ${meta.song}` : `曲目 #${key}`;
+          const sub = meta ? `${meta.album} · ${service.name}` : service.name;
+          return `
+            <a class="track-item" href="#${encodeURIComponent(key)}">
+              <div class="track-item-left">
+                <div class="track-item-title">${escapeHtml(label)}</div>
+                <div class="track-item-meta">${escapeHtml(sub)}</div>
+              </div>
+              <span class="track-item-go">▶</span>
+            </a>
+          `;
+        })
+        .join("");
+
+      document.getElementById("content").innerHTML = `
+        <h1 class="track-title" style="margin-bottom:6px;">YESUNG 10 週年音樂清單</h1>
+        <p class="track-sub" style="margin-bottom:14px;">選擇任一張專輯即可前往 YouTube 或 Spotify 播放。</p>
+        <div class="track-list">${items}</div>
+      `;
+    }
+
+    let cachedLinks = null;
+
+    async function render() {
+      try {
+        if (!cachedLinks) {
+          cachedLinks = await loadLinks();
+        }
+        const key = getRequestedKey();
+        if (key && cachedLinks[key]) {
+          renderSingleTrack(key, cachedLinks[key]);
+        } else if (key) {
+          document.getElementById("content").innerHTML = `
+            <div class="status-box">
+              找不到編號 <strong>#${escapeHtml(key)}</strong> 對應的音樂連結。<br />
+              請確認 GitHub 上的 <code>links.json</code> 是否包含此編號。
+            </div>
+          `;
+        } else {
+          renderAllTracks(cachedLinks);
+        }
+      } catch (err) {
+        document.getElementById("content").innerHTML = `
+          <div class="status-box">讀取清單失敗：${escapeHtml(err.message || err)}</div>
+        `;
+      }
+    }
+
+    window.addEventListener("hashchange", render);
+    render();
+  </script>
+</body>
+</html>

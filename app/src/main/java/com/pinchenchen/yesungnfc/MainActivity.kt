@@ -236,12 +236,12 @@ class MainActivity : Activity() {
 
         btnTestPlay.setOnClickListener {
             val selected = trackOptions.getOrNull(spinnerAlbum.selectedItemPosition)
-            val ytUrl = selected?.youtubeUrl
-            if (ytUrl.isNullOrBlank()) {
-                Toast.makeText(this, "目前清單中尚未對應此編號的 YouTube 連結", Toast.LENGTH_SHORT).show()
+            val targetUrl = selected?.youtubeUrl
+            if (targetUrl.isNullOrBlank()) {
+                Toast.makeText(this, "目前清單中尚未對應此編號的音樂連結", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            openExternalUrl(ytUrl)
+            openExternalUrl(targetUrl)
         }
 
         btnCheckUpdate.setOnClickListener {
@@ -336,7 +336,7 @@ class MainActivity : Activity() {
                     runOnUiThread { exitScanMode("寫入失敗：未指定有效編號。") }
                     return
                 }
-                val url = NfcTagManager.buildRawUrl(key)
+                val url = NfcTagManager.buildNfcUrl(key)
                 val aar = if (cbIncludeAar.isChecked) packageName else null
                 val result = NfcTagManager.writeTag(tag, url, aar)
                 runOnUiThread {
@@ -446,20 +446,26 @@ class MainActivity : Activity() {
     private fun updateWritePreview() {
         val key = currentSelectedKey()
         if (key.isNullOrBlank()) {
-            tvWriteUrlPreview.text = "${NfcTagManager.REPO_RAW_BASE_URL}#<key>"
-            tvTargetYoutube.text = "對應 YouTube：請先輸入編號 Key"
+            tvWriteUrlPreview.text = "${NfcTagManager.PAGES_BASE_URL}#<key>"
+            tvTargetYoutube.text = "目標音樂連結：請先輸入編號 Key"
             tvSizeEstimate.text = ""
             return
         }
 
-        val url = NfcTagManager.buildRawUrl(key)
+        val url = NfcTagManager.buildNfcUrl(key)
         val aar = if (cbIncludeAar.isChecked) packageName else null
         val bytes = NfcTagManager.estimatePayloadBytes(url, aar)
         val selected = trackOptions.getOrNull(spinnerAlbum.selectedItemPosition)
-        val ytText = selected?.youtubeUrl ?: "（自訂 Key：感應時將動態讀取 GitHub links.json）"
+        val target = selected?.youtubeUrl
+        val targetLabel = if (!target.isNullOrBlank()) {
+            val platform = NfcTagManager.detectPlatformName(target)
+            "目標連結（$platform）：$target"
+        } else {
+            "目標連結：感應時將動態讀取 GitHub links.json（支援 YouTube / Spotify）"
+        }
 
         tvWriteUrlPreview.text = url
-        tvTargetYoutube.text = "對應 YouTube：$ytText"
+        tvTargetYoutube.text = targetLabel
         tvSizeEstimate.text = "預估寫入大小：$bytes bytes（NTAG213 上限 137 bytes／NTAG215 上限 492 bytes）"
     }
 

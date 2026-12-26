@@ -195,10 +195,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:checked="true"
-                android:text="同時寫入 AAR（com.pinchenchen.yesungnfc，免選視窗直接播歌）"
+                android:checked="false"
+                android:text="強制鎖定本 App（附加 AAR；不勾選才能讓未安裝 App 的手機開網頁點擊播放）"
                 android:textColor="#E2E8F0"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
 
             <!-- Primary Write Button -->
             <Button
@@ -253,7 +253,7 @@
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_inset"
                 android:padding="12dp"
-                android:text="尚未執行 NFC 讀寫。平時直接以手機感應已寫入的標籤，仍會全程背景透明播放 YouTube。"
+                android:text="尚未執行 NFC 讀寫。寫入 GitHub Pages 網址（不含 AAR）後：有安裝本 App 的手機感應直接自動播放 YouTube / Spotify；沒安裝 App 的手機（含 iPhone）感應會開啟網頁點擊播放。"
                 android:textColor="#CBD5E1"
                 android:textSize="12sp" />
         </LinearLayout>
